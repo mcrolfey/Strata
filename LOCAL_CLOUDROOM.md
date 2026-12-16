@@ -17,7 +17,7 @@ Any agent or app that can talk to OpenAI or Claude can use it by changing the ba
 
 ## 1. Start / stop the server
 
-The settings are saved as the `cloudroom` preset.
+The settings are saved as the `cloudroom` preset. A start takes about 35 seconds (measured 2026-12-16): Strata skips setup and tuning and loads the model straight away.
 
 ```powershell
 strata launch --preset cloudroom --no-tui     # start (returns once it is serving)
@@ -26,11 +26,16 @@ strata launch --stop --preset cloudroom       # stop
 strata logs --follow                          # engine log
 ```
 
-If the preset is ever lost, this is the full command:
+If the preset is ever lost, this command recreates it:
 
 ```powershell
-strata launch --family qwen4-35b-a3b --model gsq-rco-iq2_s --model-path "C:\Users\User\strata-models\qwen4-cloudroom" --mtp off --context 128k --access local --port 8080 --no-tui
+strata launch --family qwen4-35b-a3b --model gsq-rco-iq2_s --mtp off --context 128k --access local --port 8080 --tune skip --save-preset cloudroom --no-tui
 ```
+
+**Leave out `--model-path` once the model is installed.** Strata remembers where your files are. With `--model-path`, the files Strata prepared sit outside the folder you gave, so Strata redoes setup on every start: a 35 GB file check, and possibly rewriting the 12.6 GB prepared file.
+`--model-path "C:\Users\User\strata-models\qwen4-cloudroom"` is only needed for the very first install, or to reinstall.
+
+**Tuning is off (`--tune skip`) on purpose.** A full tuning run (2026-12-15, RTX 3070 Laptop) found the standard settings fastest. A preset with tuning on measures again at every start until it has a stored result, which takes about 40 minutes.
 
 Only one model fits on the 8 GB card at a time. Stop any other Strata or LM Studio model first.
 
@@ -192,4 +197,7 @@ strata launch --preset cloudroom --access lan --save-preset cloudroom-lan --no-t
 - Original files (unchanged): `C:\Users\User\.lmstudio\models\davidondrej\Qwen4-35B-A3B-Cloudroom-GGUF\`
 - `C:\Users\User\strata-models\qwen4-cloudroom\` has **hard links** to those files under the names Strata expects. They take no extra disk space; don't delete the originals. The single Cloudroom file stands in for both "shards", because it also contains the PLE table (`per_layer_token_embd`).
 - The draft layer (MTP) is off because the Cloudroom file has none (`--mtp off`).
-- Strata keeps its prepared engine copy under its own models folder.
+- Strata's data folder on this PC is `C:\Users\User\.lmstudio`. Its prepared engine copy is
+  `models\qwen4-35b-a3b\prepared\GSQ-RCO-IQ2_S\trunk40-GSQ-RCO-IQ2_S.gguf` (12.6 GB) inside it: the model without the PLE table, which
+  the engine still reads from the original file. Strata needs it to run, so don't delete it. If it is missing, the next start rebuilds it.
+  The `packs` and `mtp` folders there are Strata's too; LM Studio doesn't use them.
