@@ -9,9 +9,9 @@ Any agent or app that can talk to OpenAI or Claude can use it by changing the ba
 | Anthropic-style base URL | `http://127.0.0.1:8080` (no `/v1`) |
 | Model id | `qwen4-35b-a3b-gsq-rco-iq2_s` (the server accepts any name) |
 | API key | none needed locally; send any non-empty string if a client insists |
-| Context | 128K tokens |
+| Context | 256K tokens (262,144), the most the model was trained on |
 | Supports | chat, streaming, tool/function calls, images (via `mmproj`) |
-| Speed (RTX 3070 Laptop, 8 GB) | ~50–67 tok/s writing, ~70–120 tok/s reading the prompt |
+| Speed (RTX 3070 Laptop, 8 GB) | ~50–67 tok/s writing; reading the prompt ~70–120 tok/s for short prompts, ~1,100–1,900 tok/s for long ones |
 
 ---
 
@@ -29,7 +29,7 @@ strata logs --follow                          # engine log
 If the preset is ever lost, this command recreates it:
 
 ```powershell
-strata launch --family qwen4-35b-a3b --model gsq-rco-iq2_s --mtp off --context 128k --access local --port 8080 --tune skip --save-preset cloudroom --no-tui
+strata launch --family qwen4-35b-a3b --model gsq-rco-iq2_s --mtp off --context 256k --access local --port 8080 --tune skip --save-preset cloudroom --no-tui
 ```
 
 **Leave out `--model-path` once the model is installed.** Strata remembers where your files are. With `--model-path`, the files Strata prepared sit outside the folder you gave, so Strata redoes setup on every start: a 35 GB file check, and possibly rewriting the 12.6 GB prepared file.
@@ -38,6 +38,31 @@ strata launch --family qwen4-35b-a3b --model gsq-rco-iq2_s --mtp off --context 1
 **Tuning is off (`--tune skip`) on purpose.** A full tuning run (2026-12-15, RTX 3070 Laptop) found the standard settings fastest. A preset with tuning on measures again at every start until it has a stored result, which takes about 40 minutes.
 
 Only one model fits on the 8 GB card at a time. Stop any other Strata or LM Studio model first.
+
+### Changing the context size
+
+Strata treats a new context size as a new install. **Without `--model-path`, that install ignores your files and starts
+downloading the official GSQ-RCO file** (13.4 GB). This happened on 2026-12-21. So change it in two steps:
+
+```powershell
+# 1. install at the new size from your own files (this rewrites the 12.6 GB prepared file once; nothing is downloaded)
+strata launch --family qwen4-35b-a3b --model gsq-rco-iq2_s --model-path "C:\Users\User\strata-models\qwen4-cloudroom" --mtp off --context 256k --access local --port 8080 --tune skip --no-tui
+# 2. save the preset WITHOUT --model-path, so later starts skip setup
+strata launch --family qwen4-35b-a3b --model gsq-rco-iq2_s --mtp off --context 256k --access local --port 8080 --tune skip --save-preset cloudroom --restart --no-tui
+```
+
+Then run `strata connect opencode --write --yes` so OpenCode's limits follow.
+
+If a stopped download leaves a `Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf.part` file in `C:\Users\User\.lmstudio\models\qwen4-35b-a3b\`, it can be deleted.
+
+**Which size:** 256K is the most the model was trained on. Strata also offers 512K and 1M, but it adds experimental
+scaling for them and warns that answers may get less reliable. Measured on 2026-12-21 (RTX 3070 Laptop, 256K setting),
+finding one fact hidden in a long document:
+
+| Prompt | Reading speed | Time | Found it? |
+|---|---|---|---|
+| 25K tokens | ~1,900 tok/s | 13 s | yes |
+| 203K tokens | ~1,100 tok/s | 3 min | yes |
 
 ### Health check before your agent starts
 
