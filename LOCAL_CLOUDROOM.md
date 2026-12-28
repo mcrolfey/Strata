@@ -3,6 +3,8 @@
 Strata serves the Qwen4-35B-A3B **Cloudroom 2-bit** model on this PC as an OpenAI- and Anthropic-compatible API.
 Any agent or app that can talk to OpenAI or Claude can use it by changing the base URL.
 
+A second model, **Uncensored** (about 4-bit), is installed too: see [section 6](#6-the-second-model-uncensored).
+
 | | |
 |---|---|
 | OpenAI-style base URL | `http://127.0.0.1:8080/v1` |
@@ -214,6 +216,65 @@ strata launch --preset cloudroom --access lan --save-preset cloudroom-lan --no-t
 - **Several agents at once** share the GPU. Requests queue or run in parallel slots, and each one gets slower.
 - **It's a 2-bit quantization** of a model Strata runs as GSQ-RCO-IQ2_S. Quality is good but not perfect, so check outputs on important tasks.
 - **Speed drops when the PC is busy.** Part of the model sits in system RAM, so close heavy apps for the best speed. When the PC is quiet, run `strata tune auto` to tune it.
+
+---
+
+## 6. The second model: Uncensored
+
+`Qwen4-35B-A3B-Uncensored-AD-Q4_K_M` is installed next to Cloudroom. It uses the same address, API and 256K context, so
+everything above works for it too. Only one of the two can run at a time.
+
+| | Cloudroom | Uncensored |
+|---|---|---|
+| Preset | `cloudroom` | `uncensored` |
+| Model id | `qwen4-35b-a3b-gsq-rco-iq2_s` | `qwen4-35b-a3b-custom-qwen4-uncensored-q4-k-m` |
+| Quantization | about 2-bit | about 4-bit |
+| Draft layer (MTP) | none in the file | in the file, on |
+| Switching to it (one run, 2026-12-28) | 51 s | 64 s |
+
+```powershell
+strata launch --preset uncensored --restart --no-tui     # switch to Uncensored
+strata launch --preset cloudroom --restart --no-tui      # switch back to Cloudroom
+```
+
+**The running preset decides which model answers, not the model name in the request.** The server accepts any name, so asking for
+Cloudroom while Uncensored is running gets you Uncensored. To check from code, read the `id` from `/v1/models`.
+The same goes for OpenCode, where both models are in the picker: start the right preset first.
+
+**Speed** (2026-12-28, RTX 3070 Laptop, three short prompts per pass, up to 400 tokens each): about 59 tok/s writing with the draft
+layer (2 passes) and about 53 without it (5 passes). Single answers ranged from 47 to 66 tok/s.
+
+**Tested:** short maths and coding answers, one tool call, and an OpenCode task that wrote and ran a script.
+**Not tested:** very long prompts and pictures.
+
+**It is modified to refuse less.** Take extra care when an agent can run commands or change files with it.
+
+### If the preset is lost
+
+Strata switches the draft layer off for models with a custom name, even with `--mtp on`. The `--set` options pass it to the engine directly:
+
+```powershell
+strata launch --family qwen4-35b-a3b --model qwen4-35b-a3b-custom-qwen4-uncensored-q4-k-m --mtp on --set "mtp=C:\Users\User\.lmstudio\models\qwen4-35b-a3b\prepared\UD-Q4_K_XL\mtp-rt" --set "spec=3" --set "spec-min-p=0.5" --context 256k --access local --port 8080 --tune skip --save-preset uncensored --restart --no-tui
+```
+
+### Reinstalling it from the original file
+
+```powershell
+# 1. install (writes a 23.6 GB prepared file; nothing is downloaded)
+strata launch --family qwen4-35b-a3b --model ud-q4_k_xl --model-path "C:\Users\User\strata-models\qwen4-uncensored" --custom-label "Qwen4 Uncensored Q4_K_M" --mtp off --context 256k --access local --port 8080 --tune skip --restart --no-tui
+# 2. build the draft layer from the model file (0.9 GB, a few seconds)
+$t = "$env:LOCALAPPDATA\Strata\terminal\current"
+& "$t\python\python.exe" "$t\tools\qwen4_mtp_rt.py" --gguf "C:\Users\User\.lmstudio\models\Qwen4-35B-A3B-Uncensored-AD-Q4_K_M.gguf" --out "C:\Users\User\.lmstudio\models\qwen4-35b-a3b\prepared\UD-Q4_K_XL\mtp-rt" --experts native
+# 3. save the preset with the command under "If the preset is lost"
+```
+
+### Its files
+
+- Original (unchanged): `C:\Users\User\.lmstudio\models\Qwen4-35B-A3B-Uncensored-AD-Q4_K_M.gguf` (38.6 GB).
+- `C:\Users\User\strata-models\qwen4-uncensored\` has hard links to it under the names of Strata's `UD-Q4_K_XL` build, plus a link to
+  Cloudroom's `mmproj-BF16.gguf`. They take no extra space.
+- `C:\Users\User\.lmstudio\models\qwen4-35b-a3b\prepared\UD-Q4_K_XL\` holds the prepared copy and the draft layer (24.5 GB).
+- Don't delete any of these. If you ever install Unsloth's official `UD-Q4_K_XL`, it may use the same prepared folder.
 
 ---
 
